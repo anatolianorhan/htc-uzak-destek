@@ -1,0 +1,27 @@
+# HTC Uzak Destek sunucusu (RustDesk Server OSS). kur.sh bu dosyayı /opt/htc-destek altına kopyalar.
+# HTC_SUNUCU: istemcilerin bağlandığı ad (ör. destek.htcyazilim.com); .env dosyasından gelir.
+# Anahtar ilk açılışta ./data/id_ed25519(.pub) olarak üretilir; açık anahtarı olmayan istemci bağlanamaz.
+services:
+  hbbs:
+    container_name: htc-hbbs
+    image: rustdesk/rustdesk-server:1.1.16
+    command: hbbs -r ${HTC_SUNUCU}:21117
+    ports:
+      - "21115:21115"
+      - "21116:21116"
+      - "21116:21116/udp"
+    volumes:
+      - ./data:/root
+    depends_on:
+      - hbbr
+    restart: unless-stopped
+
+  hbbr:
+    container_name: htc-hbbr
+    image: rustdesk/rustdesk-server:1.1.16
+    command: hbbr
+    ports:
+      - "21117:21117"
+    volumes:
+      - ./data:/root
+    restart: unless-stopped

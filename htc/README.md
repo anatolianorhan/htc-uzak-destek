@@ -1,0 +1,65 @@
+# HTC Uzak Destek
+
+HTC'nin müşteri ve şubelere uzaktan destek vermek için kullandığı program. [RustDesk](https://github.com/rustdesk/rustdesk)
+tabanlıdır ve onun AGPL-3.0 lisansıyla dağıtılır; değiştirilmiş kaynak kodun tamamı bu depodadır.
+
+RustDesk'ten farkları:
+
+| Ne | Nerede |
+|---|---|
+| Uygulama adı `HTC-Destek` (arayüzde "RustDesk" geçen yerler bu adla değişir) | `libs/hbb_common/src/config.rs` (alt modül: `anatolianorhan/htc-uzak-destek-ortak`) |
+| Bağlantı sunucusu ve açık anahtar derlemede verilir (`HTC_SUNUCU`, `HTC_ANAHTAR`) | aynı dosya |
+| HTC simgesi ve logosu | `htc/ikon_uret.py` üretir (`res/`, `flutter/assets/`, `flutter/windows/runner/resources/`) |
+| exe bilgileri (ürün adı, açıklama) | `Cargo.toml`, `flutter/windows/runner/Runner.rc`, `main.cpp` |
+| Windows x64 derleme iş akışı | `.github/workflows/htc-windows.yml` |
+| Sunucu kurulumu | `htc/sunucu/` |
+
+Uygulama adı RustDesk olmadığı için program kendini "özel istemci" sayar: RustDesk'in kendi güncelleme denetimi
+çalışmaz, sunucu ayarı değiştirilemez.
+
+## 1. Sunucu (VPS)
+
+Gereken: Ubuntu 22.04 / 24.04, 1 vCPU, 1 GB RAM, 20 GB disk, sabit IPv4. Trafik görüntü aktarımına göre artar;
+aylık 1 TB üstü pakette sorun olmaz.
+
+1. Alan adı: `destek.htcyazilim.com` için VPS'in IP'sine bir **A kaydı** açın.
+2. VPS'te:
+   ```bash
+   git clone --depth 1 https://github.com/anatolianorhan/htc-uzak-destek.git
+   sudo bash htc-uzak-destek/htc/sunucu/kur.sh destek.htcyazilim.com
+   ```
+   Betik Docker'ı ve güvenlik duvarını kurar (TCP 21115–21117, UDP 21116), sunucuyu başlatır ve en sonda
+   `HTC_SUNUCU` / `HTC_ANAHTAR` değerlerini yazar.
+3. VPS sağlayıcısının kendi güvenlik duvarı varsa aynı portları orada da açın.
+4. `/opt/htc-destek/data/id_ed25519` gizli anahtardır: yedekleyin. Kaybolursa tüm istemcilerin yeni anahtarla
+   yeniden derlenip dağıtılması gerekir.
+
+Durum / günlük: `cd /opt/htc-destek && docker compose ps` · `docker compose logs -f`
+
+## 2. İstemci derleme
+
+1. GitHub → bu depo → Settings → Secrets and variables → Actions → **Variables**:
+   `HTC_SUNUCU`, `HTC_ANAHTAR` (kur.sh'nin yazdığı değerler).
+2. Actions → **HTC Windows** → Run workflow (etiket ör. `htc-1.0.0`). Derleme yaklaşık 1 saat sürer.
+3. Sonuç Releases altında:
+   - `HTC-Uzak-Destek.exe` — tam sürüm: teknisyen bununla bağlanır; müşteri bilgisayarına kurulup gözetimsiz
+     erişim (sabit şifre) için de kullanılır.
+   - `HTC-Destek-Musteri-qs.exe` — hızlı destek: kurulum istemez, yalnız gelen bağlantı kabul eder. Müşteri açar,
+     ekrandaki ID ve şifreyi size okur.
+
+exe'ler imzasız; Windows SmartScreen ilk açılışta uyarı verebilir ("Ek bilgi → Yine de çalıştır"). Kod imzalama
+sertifikası alınırsa iş akışına imza adımı eklenir.
+
+## 3. RustDesk güncellemelerini alma
+
+```bash
+git remote add ust https://github.com/rustdesk/rustdesk.git
+git fetch ust master && git merge ust/master
+# alt modül: htc-uzak-destek-ortak deposunda da rustdesk/hbb_common birleştirilir, sonra burada alt modül güncellenir
+python htc/ikon_uret.py   # simge dosyaları birleşmede ezildiyse
+```
+
+## Lisans
+
+AGPL-3.0 (`LICENCE`). RustDesk © Purslane Tech Pte. Ltd. Programı dağıttığımız herkes bu depodaki kaynak koda
+erişebilmelidir; depo açık kalmalıdır.

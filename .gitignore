@@ -61,3 +61,11 @@ flutter/web/
 # Local git worktrees
 .worktrees/
 flutter/*.sh
+
+# HTC Uzak Destek: marka simge / logoları depoda tutulur
+!flutter/assets/icon.png
+!flutter/assets/logo.png
+!flutter/assets/logo_light.png
+!flutter/assets/logo_dark.png
+!htc/**/*.png
+!htc/**/*.svg
