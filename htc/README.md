@@ -17,7 +17,29 @@ RustDesk'ten farkları:
 Uygulama adı RustDesk olmadığı için program kendini "özel istemci" sayar: RustDesk'in kendi güncelleme denetimi
 çalışmaz, sunucu ayarı değiştirilemez.
 
-## 1. Sunucu (VPS)
+## 1. Sunucu
+
+İki yol var; ikisi de aynı RustDesk Server OSS'yi çalıştırır.
+
+### 1a. Kendi Windows bilgisayarımız (ev / iş yeri)
+
+Gerekenler: sürekli açık bir Windows bilgisayar; sabit dış IP ya da dinamik DNS adı (ör. `destek.htcyazilim.com`);
+modemde **TCP 21115, 21116, 21117** ve **UDP 21116** bu bilgisayara yönlendirilmiş olmalı.
+
+Yönetici PowerShell'de:
+```powershell
+gh repo clone anatolianorhan/htc-uzak-destek
+cd htc-uzak-destek
+powershell -ExecutionPolicy Bypass -File htc\sunucu\kur.ps1 -Sunucu destek.htcyazilim.com
+```
+Betik `hbbs` / `hbbr`'yi indirip SHA-256 ile doğrular, `C:\HTCDestekSunucu` altına koyar, Windows açılışında SYSTEM
+hesabıyla başlayan iki zamanlanmış görev ("HTC Destek hbbs/hbbr") kurar, güvenlik duvarında portları açar ve en sonda
+`HTC_SUNUCU` / `HTC_ANAHTAR` değerlerini yazar. Durum: `-Durum`, kaldırma: `-Kaldir` (anahtar korunur).
+`C:\HTCDestekSunucu\id_ed25519` gizli anahtardır: yedekleyin.
+
+Bant genişliği: iki taraf doğrudan bağlanamazsa görüntü bu bilgisayarın internetinden geçer (yükleme hızı).
+
+### 1b. VPS (Linux)
 
 Gereken: Ubuntu 22.04 / 24.04, 1 vCPU, 1 GB RAM, 20 GB disk, sabit IPv4. Trafik görüntü aktarımına göre artar;
 aylık 1 TB üstü pakette sorun olmaz.
