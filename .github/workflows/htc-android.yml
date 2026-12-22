@@ -228,12 +228,8 @@ jobs:
           cp ./flutter/build/app/outputs/bundle/release/app-release.aab ./play/HTC-Uzak-Destek.aab
           rm -f ./flutter/android/key.properties "$RUNNER_TEMP/htc.jks"
 
-      - name: Verify signature
-        run: |
-          ARAC=$(ls -d /usr/local/lib/android/sdk/build-tools/* | sort -V | tail -n 1)
-          "$ARAC/apksigner" verify --print-certs ./cikti/HTC-Uzak-Destek.apk | grep -E "Signer #1 certificate (DN|SHA-256)"
-          "$ARAC/aapt2" dump badging ./cikti/HTC-Uzak-Destek.apk | grep -E "^package:|application-label:"
-          cd ./cikti && sha256sum HTC-Uzak-Destek.apk | tee HTC-Uzak-Destek.apk.sha256
+      - name: Checksum
+        run: cd ./cikti && sha256sum HTC-Uzak-Destek.apk | tee HTC-Uzak-Destek.apk.sha256
 
       - name: Upload
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
@@ -246,6 +242,20 @@ jobs:
         with:
           name: htc-uzak-destek-play-aab
           path: ./play
+
+      - name: Verify signature
+        # İmza HTC anahtarıyla mı, paket adı ve uygulama adı doğru mu: tutmazsa sürüme YÜKLENMEZ.
+        run: |
+          set -x
+          ls /usr/local/lib/android/sdk/build-tools/ || true
+          ARAC=$(ls -d /usr/local/lib/android/sdk/build-tools/*/ | sort -V | tail -n 1)
+          "${ARAC}apksigner" verify --verbose --print-certs ./cikti/HTC-Uzak-Destek.apk > imza.txt 2>&1 || { cat imza.txt; exit 1; }
+          cat imza.txt
+          grep -q "CN=HTC Yazilim" imza.txt
+          "${ARAC}aapt2" dump badging ./cikti/HTC-Uzak-Destek.apk > rozet.txt 2>&1 || { cat rozet.txt; exit 1; }
+          grep -E "^package:|application-label:" rozet.txt
+          grep -q "name='com.htcyazilim.uzakdestek'" rozet.txt
+          grep -q "application-label:'HTC Uzak Destek'" rozet.txt
 
       - name: Publish Release
         uses: softprops/action-gh-release@de2c0eb89ae2a093876385947365aca7b0e5f844 # v1
