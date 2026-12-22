@@ -1,4 +1,4 @@
-# HTC Uzak Destek: Android APK derlemesi (arm64 + armv7 tek dosyada).
+# HTC Uzak Destek: Android APK derlemesi (arm64 + armv7 tek dosyada) + Google Play paketi (AAB).
 # flutter-build.yml'deki Android işlerinin sadeleştirilmiş kopyasıdır (x86, F-Droid, imzasız yayın yok).
 # Sunucu adresi ve açık anahtar Windows'takiyle aynı depo değişkenlerinden gelir: HTC_SUNUCU, HTC_ANAHTAR.
 # İmza anahtarı depo SIRLARINDAN gelir (Settings → Secrets and variables → Actions → Secrets):
@@ -220,6 +220,12 @@ jobs:
           popd
           mkdir -p ./cikti
           cp ./flutter/build/app/outputs/flutter-apk/app-release.apk ./cikti/HTC-Uzak-Destek.apk
+          # Google Play paketi (AAB): aynı anahtarla imzalı; yalnız iş çıktısına konur, sürüme eklenmez.
+          pushd flutter
+          flutter build appbundle --release --target-platform android-arm64,android-arm
+          popd
+          mkdir -p ./play
+          cp ./flutter/build/app/outputs/bundle/release/app-release.aab ./play/HTC-Uzak-Destek.aab
           rm -f ./flutter/android/key.properties "$RUNNER_TEMP/htc.jks"
 
       - name: Verify signature
@@ -234,6 +240,12 @@ jobs:
         with:
           name: htc-uzak-destek-android
           path: ./cikti
+
+      - name: Upload Play bundle
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: htc-uzak-destek-play-aab
+          path: ./play
 
       - name: Publish Release
         uses: softprops/action-gh-release@de2c0eb89ae2a093876385947365aca7b0e5f844 # v1
