@@ -12,6 +12,7 @@ RustDesk'ten farkları:
 | HTC simgesi ve logosu | `htc/ikon_uret.py` üretir (`res/`, `flutter/assets/`, `flutter/windows/runner/resources/`) |
 | exe bilgileri (ürün adı, açıklama) | `Cargo.toml`, `flutter/windows/runner/Runner.rc`, `main.cpp` |
 | Windows x64 derleme iş akışı | `.github/workflows/htc-windows.yml` |
+| Android: paket adı, uygulama adı, simgeler, APK iş akışı | `flutter/android/`, `.github/workflows/htc-android.yml` |
 | Sunucu kurulumu | `htc/sunucu/` |
 
 Uygulama adı RustDesk olmadığı için program kendini "özel istemci" sayar: RustDesk'in kendi güncelleme denetimi
@@ -71,6 +72,18 @@ Durum / günlük: `cd /opt/htc-destek && docker compose ps` · `docker compose l
 
 exe'ler imzasız; Windows SmartScreen ilk açılışta uyarı verebilir ("Ek bilgi → Yine de çalıştır"). Kod imzalama
 sertifikası alınırsa iş akışına imza adımı eklenir.
+
+### Android (APK)
+
+1. İmza anahtarı bir kez üretilir ve **hiç değişmez** (başka anahtarla imzalanan sürüm telefondaki kurulumun
+   üstüne kurulamaz). Anahtar deposu (`.jks`, takma ad `htc`) ve parolası yedeklenir; depo sırlarına girilir:
+   `HTC_APK_ANAHTAR` (`.jks` dosyasının base64'ü), `HTC_APK_PAROLA`.
+2. Actions → **HTC Android** → Run workflow (aynı etiket, ör. `htc-1.0.0`).
+3. Sonuç aynı sürüme eklenir: `HTC-Uzak-Destek.apk` (arm64 + armv7, tek dosya) — hem telefondan bilgisayara
+   bağlanır hem telefonun ekranını paylaşır. Paket adı `com.htcyazilim.uzakdestek`; simgeler
+   `python htc/ikon_uret.py android` ile üretilir.
+
+Google Play'de değildir: telefonda "bilinmeyen kaynaklardan yükleme" izni istenir.
 
 ## 3. RustDesk güncellemelerini alma
 

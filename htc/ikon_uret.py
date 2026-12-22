@@ -1,6 +1,6 @@
 """HTC Uzak Destek simge ve logolarını üretir (htc_icon.svg'deki geometriyle).
 
-Çalıştırma (depo kökünde):  python htc/ikon_uret.py
+Çalıştırma (depo kökünde):  python htc/ikon_uret.py   (yalnız Android simgeleri: ... android)
 Gerekenler: Pillow, numpy. Yazı tipi olarak Windows'taki Segoe UI kullanılır.
 Üretilen dosyalar RustDesk'in ikon / logo dosyalarının yerine yazılır.
 """
@@ -135,6 +135,32 @@ def logo(ikon, yazi_rengi, dosya):
     im.save(dosya)
 
 
+ANDROID_YOGUNLUK = [("mdpi", 1), ("hdpi", 1.5), ("xhdpi", 2), ("xxhdpi", 3), ("xxxhdpi", 4)]
+
+
+def android():
+    """Android başlatıcı simgeleri (flutter/android/app/src/main/res/mipmap-*)."""
+    ikon = isaret(arka_plan=True)
+    isaret_yalniz = isaret(arka_plan=False)
+    for ad, k in ANDROID_YOGUNLUK:
+        klasor = f"flutter/android/app/src/main/res/mipmap-{ad}"
+        b = int(48 * k)
+        kucult(ikon, b).save(f"{klasor}/ic_launcher.png")
+        kucult(ikon, b).save(f"{klasor}/ic_launcher_round.png")
+        # Uyarlanabilir simge ön yüzü (108 dp): işaret güvenli bölgede (66 dp) kalsın diye küçültülür;
+        # zemin rengi values/ic_launcher_background.xml'de.
+        on = int(108 * k)
+        tuval = Image.new("RGBA", (on, on), (0, 0, 0, 0))
+        ic = kucult(isaret_yalniz, int(on * 0.88))
+        tuval.alpha_composite(ic, ((on - ic.width) // 2, (on - ic.height) // 2))
+        tuval.save(f"{klasor}/ic_launcher_foreground.png")
+        # Bildirim simgesi: yalnız beyaz siluet (Android rengi kendisi verir).
+        d = int(24 * k)
+        alfa = kucult(isaret_yalniz, d).getchannel("A")
+        Image.merge("LA", (Image.new("L", (d, d), 255), alfa)).save(f"{klasor}/ic_stat_logo.png")
+    print("Android simgeleri yazıldı.")
+
+
 def main():
     os.chdir(KOK)
     ikon = isaret(arka_plan=True)
@@ -156,8 +182,14 @@ def main():
     logo(ikon, (26, 26, 62, 255), "flutter/assets/logo.png")
     logo(ikon, (26, 26, 62, 255), "flutter/assets/logo_light.png")
     logo(ikon, (255, 255, 255, 255), "flutter/assets/logo_dark.png")
+    android()
     print("Simgeler ve logolar yazıldı.")
 
 
 if __name__ == "__main__":
-    main()
+    import sys
+    if sys.argv[1:] == ["android"]:
+        os.chdir(KOK)
+        android()
+    else:
+        main()
