@@ -36,6 +36,9 @@ powershell -ExecutionPolicy Bypass -File htc\sunucu\kur.ps1 -Sunucu destek.htcya
 Betik `hbbs` / `hbbr`'yi indirip SHA-256 ile doğrular, `C:\HTCDestekSunucu` altına koyar, Windows açılışında SYSTEM
 hesabıyla başlayan iki zamanlanmış görev ("HTC Destek hbbs/hbbr") kurar, güvenlik duvarında portları açar ve en sonda
 `HTC_SUNUCU` / `HTC_ANAHTAR` değerlerini yazar. Durum: `-Durum`, kaldırma: `-Kaldir` (anahtar korunur).
+Programlar SYSTEM yetkisiyle çalıştığı için betik önce klasörü kilitler (yalnız SYSTEM ve Yöneticiler erişir);
+kilitleyemezse kurulum durur. Eski bir kurulumda klasör açıksa `-Durum` bunu "Klasör izinleri: AÇIK" diye gösterir;
+betiği yeniden çalıştırmak klasörü kilitler ve programları yeniden indirir (anahtar korunur).
 `C:\HTCDestekSunucu\id_ed25519` gizli anahtardır: yedekleyin.
 
 Bant genişliği: iki taraf doğrudan bağlanamazsa görüntü bu bilgisayarın internetinden geçer (yükleme hızı).
@@ -52,7 +55,8 @@ aylık 1 TB üstü pakette sorun olmaz.
    sudo bash htc-uzak-destek/htc/sunucu/kur.sh destek.htcyazilim.com
    ```
    Betik Docker'ı ve güvenlik duvarını kurar (TCP 21115–21117, UDP 21116), sunucuyu başlatır ve en sonda
-   `HTC_SUNUCU` / `HTC_ANAHTAR` değerlerini yazar.
+   `HTC_SUNUCU` / `HTC_ANAHTAR` değerlerini yazar. Güvenlik duvarını açmadan önce SSH'ın çalıştığı porta
+   (22 dışında olsa da) izin verir.
 3. VPS sağlayıcısının kendi güvenlik duvarı varsa aynı portları orada da açın.
 4. `/opt/htc-destek/data/id_ed25519` gizli anahtardır: yedekleyin. Kaybolursa tüm istemcilerin yeni anahtarla
    yeniden derlenip dağıtılması gerekir.

@@ -34,6 +34,28 @@ fi
 echo "==> Güvenlik duvarı (ufw)"
 if ! command -v ufw >/dev/null 2>&1; then apt-get install -y ufw; fi
 ufw allow OpenSSH
+# "ufw allow OpenSSH" yalnız 22/tcp'yi açar. SSH başka bir portta çalışıyorsa duvar açılınca bağlantı kopar ve
+# sunucuya bir daha girilemez. Bu yüzden duvarı açmadan ÖNCE sshd'nin gerçekten kullandığı portlara da izin verilir:
+# sshd ayarındaki portlar (sshd -T), ssh.socket'in dinlediği port (Ubuntu 24.04'te SSH'ı systemd dinler),
+# sshd'nin dinlediği soketler (ss; yalnız dışarıya açık olanlar) ve bu oturumun geldiği port (SSH_CONNECTION).
+ssh_portlari() {
+  {
+    sshd -T 2>/dev/null | awk '$1 == "port" { print $2 }' || true
+    systemctl show ssh.socket -p Listen 2>/dev/null |
+      awk '{ sub(/^Listen=/, ""); n = split($1, a, ":"); print a[n] }' || true
+    ss -H -tlnp 2>/dev/null | awk '{
+      for (i = 3; i <= NF; i++)
+        if ($i ~ /^users:/ && $i ~ /"sshd"/ && $(i - 2) !~ /^(127\.|\[::1\])/) {
+          n = split($(i - 2), a, ":"); print a[n]
+        }
+    }' || true
+    echo "${SSH_CONNECTION:-}" | awk 'NF >= 4 { print $4 }' || true
+  } | grep -E '^[0-9]+$' | sort -un || true
+}
+for p in $(ssh_portlari); do
+  echo "    SSH portu açılıyor: $p/tcp"
+  ufw allow "$p/tcp"
+done
 ufw allow 21115:21117/tcp
 ufw allow 21116/udp
 ufw --force enable

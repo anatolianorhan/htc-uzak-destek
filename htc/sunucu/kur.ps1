@@ -8,6 +8,8 @@
 # -Sunucu: istemcilerin internetten ulaştığı ad ya da sabit dış IP (görüntü aktarıcısı hbbr bu adla duyurulur).
 # Tekrar çalıştırılabilir; var olan anahtarı (id_ed25519) korur. Sunucular Windows açılışında SYSTEM hesabıyla
 # zamanlanmış görev olarak başlar, kapanırlarsa dakikada bir yeniden denenir.
+# Programlar SYSTEM yetkisiyle çalıştığı için klasör önce kilitlenir: yalnız SYSTEM ve Yöneticiler erişir.
+# Klasör kilitlenemezse kurulum durur (görev kaydedilmez).
 # Modemde şu portlar bu bilgisayara yönlendirilmelidir: TCP 21115, 21116, 21117 ve UDP 21116.
 [CmdletBinding(DefaultParameterSetName = 'Kur')]
 param(
@@ -28,6 +30,58 @@ function Yonetici-Mi {
   return $p.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
 }
 
+# hbbs / hbbr bu klasörden SYSTEM yetkisiyle çalışır. Klasöre sıradan bir kullanıcı yazabilirse hbbs.exe'yi
+# değiştirerek (ya da yanına DLL koyarak) SYSTEM yetkisi alır. C:\ altında açılan klasör varsayılan olarak
+# "Authenticated Users: değiştir" iznini miras alır; bu yüzden klasör yalnız SYSTEM ve Yöneticiler'e bırakılır.
+# Hesap adı yerine SID kullanılır: grup adları Windows'un diline göre değişir.
+$SID_SYSTEM = 'S-1-5-18'
+$SID_YONETICILER = 'S-1-5-32-544'
+
+function Kilit-Sorunlari([string]$Yol) {
+  # $Yol ve altındaki her şeyde, sahibi ya da izin verilen hesabı SYSTEM / Yöneticiler OLMAYAN kayıtları döner.
+  $sidTipi = [Security.Principal.SecurityIdentifier]
+  $guvenilir = @($SID_SYSTEM, $SID_YONETICILER)
+  $sorunlar = @()
+  $ogeler = @(Get-Item -LiteralPath $Yol -Force) + @(Get-ChildItem -LiteralPath $Yol -Recurse -Force)
+  foreach ($o in $ogeler) {
+    $acl = Get-Acl -LiteralPath $o.FullName
+    $sahip = $acl.GetOwner($sidTipi).Value
+    if ($guvenilir -notcontains $sahip) { $sorunlar += "$($o.FullName): sahibi $sahip" }
+    foreach ($k in $acl.GetAccessRules($true, $true, $sidTipi)) {
+      if ($k.AccessControlType -eq 'Allow' -and $guvenilir -notcontains $k.IdentityReference.Value) {
+        $sorunlar += "$($o.FullName): $($k.IdentityReference.Value) erişebiliyor"
+      }
+    }
+  }
+  return $sorunlar
+}
+
+function Icacls-Calistir {
+  & icacls @args | Out-Null
+  if ($LASTEXITCODE -ne 0) { throw "icacls başarısız oldu (kod $LASTEXITCODE): icacls $($args -join ' ')" }
+}
+
+function Klasoru-Kilitle {
+  # Sahiplik: klasörü ya da içindeki bir dosyayı sıradan bir kullanıcı açmışsa, sahibi olarak izinleri geri alabilir.
+  Icacls-Calistir $Klasor /setowner "*$SID_YONETICILER" /T /Q
+  # Miras kapatılır; klasöre yalnız SYSTEM ve Yöneticiler tam yetkiyle yazılır (alt klasör ve dosyalara geçer).
+  Icacls-Calistir $Klasor /inheritance:r /grant:r "*${SID_SYSTEM}:(OI)(CI)F" "*${SID_YONETICILER}:(OI)(CI)F" /Q
+  # Klasörün üzerinde başka hesaplara elle verilmiş izin kaldıysa kaldırılır.
+  $sidTipi = [Security.Principal.SecurityIdentifier]
+  $digerleri = @((Get-Acl -LiteralPath $Klasor).GetAccessRules($true, $false, $sidTipi) |
+    ForEach-Object { $_.IdentityReference.Value } |
+    Where-Object { @($SID_SYSTEM, $SID_YONETICILER) -notcontains $_ } | Select-Object -Unique)
+  foreach ($sid in $digerleri) { Icacls-Calistir $Klasor /remove "*$sid" /Q }
+  # İçindekiler kendi özel izinlerini bırakır, klasörün izinlerini miras alır.
+  if (Get-ChildItem -LiteralPath $Klasor -Force) { Icacls-Calistir (Join-Path $Klasor '*') /reset /T /Q }
+
+  $sorunlar = @(Kilit-Sorunlari $Klasor)
+  if ($sorunlar.Count -gt 0) {
+    throw ("Klasör kilitlenemedi: $Klasor yalnız SYSTEM ve Yöneticiler'e bırakılamadı. Kurulum durduruldu; " +
+      "programlar bu klasörden SYSTEM yetkisiyle çalıştırılmaz.`n  " + (($sorunlar | Select-Object -First 10) -join "`n  "))
+  }
+}
+
 function Durum-Yaz {
   foreach ($g in $GOREVLER) {
     $t = Get-ScheduledTask -TaskName $g -ErrorAction SilentlyContinue
@@ -38,6 +92,11 @@ function Durum-Yaz {
   $udp = Get-NetUDPEndpoint -LocalPort 21116 -ErrorAction SilentlyContinue
   "Dinlenen TCP portları: " + (($tcp | Sort-Object) -join ', ')
   "UDP 21116: " + $(if ($udp) { 'dinleniyor' } else { 'YOK' })
+  if (Test-Path -LiteralPath $Klasor -PathType Container) {
+    $kilit = @(Kilit-Sorunlari $Klasor)
+    "Klasör izinleri: " + $(if ($kilit.Count -eq 0) { 'yalnız SYSTEM ve Yöneticiler (tamam)' }
+      else { "AÇIK - başkaları da erişebiliyor ($($kilit.Count) kayıt). kur.ps1 -Sunucu ... ile yeniden kurun." })
+  }
   $pub = Join-Path $Klasor 'id_ed25519.pub'
   if (Test-Path $pub) { "HTC_ANAHTAR = " + (Get-Content $pub -Raw).Trim() }
 }
@@ -57,10 +116,37 @@ if ($Kaldir) {
   return
 }
 
-Write-Host "==> Programlar ($SURUM)"
-New-Item -ItemType Directory -Force -Path $Klasor | Out-Null
+Write-Host "==> Klasör izinleri ($Klasor)"
 $hbbs = Join-Path $Klasor 'hbbs.exe'
 $hbbr = Join-Path $Klasor 'hbbr.exe'
+# Klasör bu çalıştırmadan önce de kilitli miydi? Değilse içindeki programlara güvenilmez.
+$guvenliydi = (Test-Path -LiteralPath $Klasor -PathType Container) -and (@(Kilit-Sorunlari $Klasor).Count -eq 0)
+New-Item -ItemType Directory -Force -Path $Klasor | Out-Null
+Klasoru-Kilitle
+if (-not $guvenliydi) {
+  # Klasör şimdiye dek başkalarının yazabildiği bir yerdi: içindeki hbbs.exe / hbbr.exe değiştirilmiş olabilir.
+  # Silinir; aşağıda yeniden indirilip SHA-256 ile doğrulanır. (Anahtar ve veritabanına dokunulmaz.)
+  foreach ($g in $GOREVLER) { Stop-ScheduledTask -TaskName $g -ErrorAction SilentlyContinue }
+  for ($i = 0; $i -lt 10 -and ((Test-Path $hbbs) -or (Test-Path $hbbr)); $i++) {
+    Get-Process hbbs, hbbr -ErrorAction SilentlyContinue | Stop-Process -Force
+    Remove-Item -LiteralPath $hbbs, $hbbr -Force -ErrorAction SilentlyContinue
+    if ((Test-Path $hbbs) -or (Test-Path $hbbr)) { Start-Sleep -Seconds 1 }
+  }
+  if ((Test-Path $hbbs) -or (Test-Path $hbbr)) {
+    throw "Eski hbbs.exe / hbbr.exe silinemedi. Bu dosyalara güvenilmez; elle silip betiği yeniden çalıştırın: $hbbs, $hbbr"
+  }
+}
+# hbbs.exe / hbbr.exe'nin yanına bırakılmış başka bir program ya da DLL'i SYSTEM yükleyebilir; elle bakılmadan devam edilmez.
+$kok = (Get-Item -LiteralPath $Klasor -Force).FullName.TrimEnd('\')
+$beklenmeyen = @(Get-ChildItem -LiteralPath $Klasor -Recurse -Force -File | Where-Object {
+    @('.exe', '.dll') -contains $_.Extension.ToLower() -and
+    -not ($_.DirectoryName.TrimEnd('\') -eq $kok -and @('hbbs.exe', 'hbbr.exe') -contains $_.Name) })
+if ($beklenmeyen.Count -gt 0) {
+  throw ("$Klasor içinde beklenmeyen program dosyaları var. İnceleyip silin, sonra betiği yeniden çalıştırın:`n  " +
+    (($beklenmeyen | ForEach-Object { $_.FullName }) -join "`n  "))
+}
+
+Write-Host "==> Programlar ($SURUM)"
 if (-not (Test-Path $hbbs) -or -not (Test-Path $hbbr)) {
   $zip = Join-Path $env:TEMP "rustdesk-server-$SURUM.zip"
   [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
